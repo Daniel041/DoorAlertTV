@@ -1,0 +1,85 @@
+# 门口看护 · TV（DoorAlert TV）
+
+小米猫眼智能门锁 **访客实时画面自动弹窗** 安卓电视应用。监听米家门锁事件（按门铃、逗留等），在电视左上角弹出悬浮卡片并播放门锁实时画面——**看电视、刷视频、用任何其他 App 时都会弹出，且不抢遥控器焦点**。
+
+实时取流引擎（go2rtc）**内置在 App 里并直接运行在电视上**，不需要电脑、NAS 或额外桥接设备一直开机。
+
+## 功能特点
+
+- **左上角悬浮卡片**：类小米来访推送样式，竖屏自适应门锁画面比例、无大黑边；支持遥控器「放大」「关闭」，弹窗时焦点仍留在原来的应用上。
+- **本机实时流**：App 内嵌官方 go2rtc v1.11.0（ARM32）二进制，直接通过小米 P2P（CS2）通道拉取门锁 HEVC 实时视频，ExoPlayer（Media3）硬解播放。
+- **秒弹不卡顿**：弹窗先用本地缓存封面立即弹出（不等云端图片下载），右上角显示「连接中」；首帧渲染后显示绿色「● 实时」徽标，并**从这一刻起开始倒计时**（默认 40 秒，可在设置中修改，范围 3–300 秒）。
+- **失败兜底**：拉流失败或超时时自动回退到云端抓拍封面图（支持缩略图 302 跳转跟随与 RC4/AES 加密响应解密）。
+- **开机自启与保活**：`BOOT_COMPLETED` / 覆盖安装广播自启、前台服务 `START_STICKY`、每 60 秒一次唤醒闹钟保活，并引导加入电池优化白名单。
+- **米家扫码登录**：手机米家 App 扫码即可登录，支持 `passToken` 静默续期；设备列表里可自选要监听的设备与事件类型（默认只选门锁）。
+
+## 已实测环境
+
+- 电视：海信 / VIDAA TV（Android 11，分辨率 1920×1080，CPU ABI `armeabi-v7a` 32 位 ARM）
+- 门锁：小米智能门锁 2 猫眼版（model `xiaomi.lock.b04`），实时流 1088×1920 HEVC（fMP4 输出）
+- 其他米家猫眼门锁 / 带猫眼摄像头未逐一实测，可在 App 设备列表中尝试勾选。
+
+> 当前 `app/build.gradle.kts` 中 `abiFilters` 只打包了 `armeabi-v7a`（内置对应 `libgo2rtc.so`）。绝大多数 ARM64 电视兼容 32 位 ARM 应用；若你的电视不支持，请自行准备对应架构的 go2rtc 二进制并调整 `abiFilters`。
+
+## 一、直接安装（推荐）
+
+1. 在 [Releases](../../releases) 页面下载最新版 `DoorAlertTV-*.apk`。
+2. 电视开启「开发者选项 → USB 调试 / ADB 调试」，电脑连接同一局域网后执行：
+
+```bash
+adb connect <电视IP>:5555
+adb install -r DoorAlertTV-1.2.1-debug.apk
+
+# 授予悬浮窗权限（部分国产电视系统需要同时执行 appops）
+adb shell pm grant com.dooralert.tv android.permission.SYSTEM_ALERT_WINDOW
+adb shell cmd appops set com.dooralert.tv SYSTEM_ALERT_WINDOW allow
+# 授予通知权限并加入电池优化白名单
+adb shell pm grant com.dooralert.tv android.permission.POST_NOTIFICATIONS
+adb shell dumpsys deviceidle whitelist +com.dooralert.tv
+# 后台启动常驻监听服务（不弹主界面、不抢焦点）
+adb shell am broadcast -a com.dooralert.tv.KEEP_ALIVE -n com.dooralert.tv/.BootReceiver
+```
+
+也可以把 APK 放在 `adb-deploy.bat` / `adb-deploy.sh` 同目录下直接运行脚本（或执行 `adb-deploy.bat 路径/xxx.apk`），脚本会自动完成授权、电池白名单和后台拉起。
+
+> 提示：部分电视系统（如海信）在覆盖安装后可能把悬浮窗 appops 重置为 `ignore`，重装后如无法弹窗，请重新执行上面的 `appops set ... allow` 命令。
+
+### 首次使用
+
+1. 打开应用 **「门口看护 · TV」**，确认模式为「米家」。
+2. 点击米家扫码登录，用手机米家 App 扫码授权。
+3. 刷新设备列表，勾选门锁（默认只勾选门锁设备）及要触发弹窗的事件类型。
+4. 点击保存配置 / 开启监听服务，可用「测试实时画面」按钮验证弹窗与实时流。
+
+## 二、从源码编译
+
+```bash
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+生成的 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。仓库已自带 `app/src/main/jniLibs/armeabi-v7a/libgo2rtc.so`（官方 go2rtc v1.11.0 Linux ARM 可执行文件，重命名为 `lib*.so` 利用 Android `jniLibs` 机制自动解压到可执行目录运行）。
+
+## 常用调试命令
+
+```bash
+# 远程触发一次实时画面测试弹窗
+adb shell am broadcast -a com.dooralert.tv.TEST_ALERT -n com.dooralert.tv/.AdbTestReceiver --ez liveStream true
+
+# 查看应用事件与弹窗日志
+adb logcat -d -s DoorAlert
+
+# 查看内置 go2rtc 引擎日志（debug 包可用 run-as）
+adb shell run-as com.dooralert.tv tail -n 50 files/go2rtc.log
+```
+
+## 使用须知与限制
+
+- **电池门锁深睡机制**：门锁为省电会深度休眠。按门铃、逗留等事件触发后，门锁会进入一段约 3 分钟的实时画面可拉取窗口（对应属性 `live-video-valid-time`），此时出实时流最稳定；长时间无任何门锁活动后远程主动测试，可能遇到唤醒超时或只能看到封面，属于硬件省电策略限制。
+- 弹窗不会主动点亮已关闭的电视屏幕。
+- 默认设置：轮询 5 秒、冷却 10 秒、实时画面出图后停留 40 秒（均可在主界面修改并立即生效）。
+
+## 致谢与开源许可
+
+- 实时流与米家接入思路参考了开源项目 [MiHomeHub](https://github.com/Feiyudevs/MiHomeHub)。
+- 内置实时流引擎使用 [go2rtc](https://github.com/AlexxIT/go2rtc) v1.11.0（MIT License），版权归 AlexxIT 及贡献者所有。
+- 本项目以 [GPL-3.0](LICENSE) 许可证开源。非小米官方应用，米家云端非公开接口如发生变动可能导致功能失效，仅供学习交流使用。

@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">门口看护 · TV</string>
+    <string name="service_channel_name">门口有人监听</string>
+    <string name="service_notification_title">门口看护正在运行</string>
+    <string name="service_notification_text">检测到门口有人或门铃时自动弹出实时画面</string>
+</resources>

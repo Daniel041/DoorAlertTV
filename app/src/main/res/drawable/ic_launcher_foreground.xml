@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 门框 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,28 L74,28 L74,82 L34,82 Z M39,33 L39,77 L69,77 L69,33 Z" />
+    <!-- 门铃圆点 -->
+    <path
+        android:fillColor="#FFCF6B"
+        android:pathData="M64,40 m-5,0 a5,5 0,1 1,10 0 a5,5 0,1 1,-10 0" />
+    <!-- 门口人形 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,46 m-5,0 a5,5 0,1 1,10 0 a5,5 0,1 1,-10 0 M46,73 L46,60 c0,-4.4 3.6,-8 8,-8 s8,3.6 8,8 l0,13 Z" />
+</vector>
