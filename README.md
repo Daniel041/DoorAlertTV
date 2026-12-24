@@ -1,12 +1,31 @@
-# 门口看护 · TV（DoorAlert TV）
+<p align="center">
+  <img src="docs/banner.png" alt="门口看护 · TV — 有人按门铃，电视左上角自动弹出实时画面" width="100%">
+</p>
 
-[![Release](https://img.shields.io/github/v/release/Daniel041/DoorAlertTV)](https://github.com/Daniel041/DoorAlertTV/releases)
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Android%20TV-green.svg)](#已实测环境)
+<h1 align="center">门口看护 · TV <small>（DoorAlert TV）</small></h1>
+
+<p align="center">
+  <a href="../../releases"><img src="https://img.shields.io/github/v/release/Daniel041/DoorAlertTV?display_name=tag&label=Release&color=ff6a3d" alt="Release"></a>
+  <a href="../../releases"><img src="https://img.shields.io/github/downloads/Daniel041/DoorAlertTV/total?label=Downloads&color=2ea8e0" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License"></a>
+  <img src="https://img.shields.io/badge/Platform-Android%20TV-3DDC84?logo=android&logoColor=white" alt="Android TV">
+  <img src="https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin">
+  <a href="https://github.com/AlexxIT/go2rtc"><img src="https://img.shields.io/badge/stream-go2rtc%20v1.11.0-0E7C5B" alt="go2rtc"></a>
+  <a href="../../pulls"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs welcome"></a>
+</p>
+
+<p align="center">
+  <b>把小米猫眼门锁的“来访推送”搬到普通安卓电视上</b><br>
+  门口有人按门铃或逗留时，电视左上角自动弹出小窗口播放门口 <b>实时画面</b>；<br>
+  正在看电影、刷剧都不受影响，遥控器也不会被抢过去。<br>
+  取流引擎内置在 App 里直接跑在电视上，<b>不需要电脑一直开机，也不需要 NAS 或桥接盒子</b>。
+</p>
 
 > **把小米猫眼门锁的“来访推送”搬到普通安卓电视上**——门口有人按门铃或逗留时，电视左上角自动弹出小窗口播放大门口的**实时画面**。看电影、刷剧、停在桌面都不受影响，遥控器也不会被抢过去。取流引擎内置在 App 里直接跑在电视上，**不需要电脑一直开机，也不需要 NAS 或桥接盒子**。
 
 **[⬇️ 下载最新 APK](https://github.com/Daniel041/DoorAlertTV/releases/latest)** · [三步上手](#怎么安装怎么用三步上手) · [功能特点](#功能特点) · [已实测环境](#已实测环境)
+
+<p align="center"><sub>目录：效果预览 · 为什么做这个 · 三步上手 · 功能特点 · 弹窗长啥样 · 直接安装 · 从源码编译 · 调试命令 · 使用须知 · 致谢</sub></p>
 
 ## 效果预览
 
@@ -17,6 +36,12 @@
 设置页：告警事件类型可自选（有人、门铃、人脸、访客、包裹、逗留、区域入侵、报警等），弹窗停留、冷却、提示音都能调：
 
 ![设置页](docs/images/demo-settings.png)
+
+带标注的功能示意（插画合成，非真实拍摄）：
+
+<p align="center"><img src="docs/preview.png" alt="标注示意图" width="100%"></p>
+
+<sub>▲ ① 左上角悬浮卡片不抢焦点 ② 先封面后实时，绿色「● 实时」表示已出流 ③ 首帧起倒计时 40s（可改） ④ 电视本机拉流，无需电脑/NAS</sub>
 
 ## 为什么做这个？
 
@@ -47,6 +72,23 @@
 - **开机自启与保活**：`BOOT_COMPLETED` / 覆盖安装广播自启、前台服务 `START_STICKY`、每 60 秒一次唤醒闹钟保活，并引导加入电池优化白名单。
 - **事件类型可自选**：有人、画面变化、门铃、人脸、访客、包裹、逗留、区域入侵、报警等告警事件可在设置页勾选，只弹你关心的。
 - **米家扫码登录**：手机米家 App 扫码即可登录，支持 `passToken` 静默续期；设备列表里可自选要监听的设备与事件类型（默认只选门锁）。
+
+## 弹窗长啥样？
+
+<table align="center">
+<tr>
+<td align="center" width="320">
+<img src="docs/popup_card.png" alt="弹窗卡片示意" width="260"><br>
+<sub>悬浮卡片特写（示意插画）</sub>
+</td>
+<td>
+<b>① 事件标题 + 倒计时</b>：<code>逗留来访</code>、右上角 <code>38s</code>（实时画面出来才开始数）<br><br>
+<b>② 竖幅实时画面</b>：自适应门锁 1088×1920 比例，无大黑边；绿色 <code>● 实时</code> 表示已接上视频流<br><br>
+<b>③ 遥控器操作</b>：底部「放大」进入大图页、「关闭」立即收起；不操作则倒计时结束自动消失
+</td>
+</tr>
+</table>
+
 
 ## 已实测环境
 
@@ -118,3 +160,10 @@ adb shell run-as com.dooralert.tv tail -n 50 files/go2rtc.log
 - 实时流与米家接入思路参考了开源项目 [MiHomeHub](https://github.com/Feiyudevs/MiHomeHub)。
 - 内置实时流引擎使用 [go2rtc](https://github.com/AlexxIT/go2rtc) v1.11.0（MIT License），版权归 AlexxIT 及贡献者所有。
 - 本项目以 [GPL-3.0](LICENSE) 许可证开源。非小米官方应用，米家云端非公开接口如发生变动可能导致功能失效，仅供学习交流使用。
+
+---
+
+<p align="center">
+  觉得有用？给个 ⭐ <a href="../../stargazers">Star</a> 就是最好的支持，也欢迎提 <a href="../../issues">Issue</a> / <a href="../../pulls">PR</a>。<br>
+  <sub>宣传头图、标注图与卡片特写由 AI 生成 + 代码合成，均为示意插画；演示截图已打码，不含任何可识别的真实住户画面。</sub>
+</p>
