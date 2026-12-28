@@ -71,6 +71,7 @@ class DoorAlertService : Service() {
             acquire()
         }
         scheduleKeepAlive()
+        SelfStartGuard.repair(this)
         BootWatchdogJob.ensure(this)
     }
 

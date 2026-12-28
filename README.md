@@ -55,7 +55,7 @@
 
 ## 怎么安装、怎么用？（三步上手）
 
-1. **装到电视**：从本仓库 [Releases](../../releases) 下载最新 `.apk`，用电脑执行 `adb connect <电视IP>:5555` 和 `adb install -r DoorAlertTV-*.apk`（或者直接运行仓库里的 `adb-deploy.bat`，它会自动装好 APK、授好悬浮窗权限并后台启动服务）。命令行手动安装的完整授权命令见下方「一、直接安装」。
+1. **装到电视**：从本仓库 [Releases](../../releases) 下载最新 `.apk`，用电脑执行 `adb connect <电视IP>:5555` 和 `adb install -r DoorAlertTV-*.apk`，**推荐直接运行仓库里的 `adb-deploy.bat` / `.sh`**：它会一次性装好 APK、触发自启组件解禁、开启无障碍弹窗通道并加后台白名单，之后断电重启也不用再管电脑。命令行手动安装的完整授权命令见下方「一、直接安装」。
 2. **扫码登录**：在电视上打开一次 **「门口看护 · TV」**，点米家扫码登录，用手机上的「米家 App」扫一下二维码。登录后在设备列表里确认只勾了你的门锁，保存并开启监听服务。
 3. **正常看电视即可**：第一次用建议点一下 App 里的「测试实时画面」看看效果。之后有人按门铃，小窗会自动出现；觉得 40 秒太长或太短，在设置页「弹窗停留(秒)」里改成 `15` 等数字再点「保存配置并立即生效」就行。
 
@@ -69,7 +69,7 @@
 - **本机实时流**：App 内嵌官方 go2rtc v1.11.0（ARM32）二进制，直接通过小米 P2P（CS2）通道拉取门锁 HEVC 实时视频，ExoPlayer（Media3）硬解播放。
 - **秒弹不卡顿**：弹窗先用本地缓存封面立即弹出（不等云端图片下载），右上角显示「连接中」；首帧渲染后显示绿色「● 实时」徽标，并**从这一刻起开始倒计时**（默认 40 秒，可在设置中修改，范围 3–300 秒）。
 - **失败兜底**：拉流失败或超时时自动回退到云端抓拍封面图（支持缩略图 302 跳转跟随与 RC4/AES 加密响应解密）。
-- **开机自启与保活**：`BOOT_COMPLETED` / `HISENSE_BOOT_COMPLETED` / 覆盖安装广播自启、前台服务 `START_STICKY`、每 60 秒一次唤醒闹钟保活，外加**持久化 JobScheduler 守护任务**（开机由系统自行恢复，不依赖开机广播），并引导加入电池优化白名单。
+- **开机自启与保活**：广播自启 + 前台服务 `START_STICKY` + 60 秒唤醒闹钟 + **持久化 JobScheduler 守护任务**；针对海信 VIDAA 的开机管控，还会**自我解禁被系统禁用的广播组件**，并用**无障碍覆盖窗口通道**绕过开机重置的悬浮窗权限（详见下方「开机自启与厂商限制」）。冷开机后无需电脑、无需手动打开应用。
 - **事件类型可自选**：有人、画面变化、门铃、人脸、访客、包裹、逗留、区域入侵、报警等告警事件可在设置页勾选，只弹你关心的。
 - **米家扫码登录**：手机米家 App 扫码即可登录，支持 `passToken` 静默续期；设备列表里可自选要监听的设备与事件类型（默认只选门锁）。
 
@@ -105,21 +105,33 @@
 
 ```bash
 adb connect <电视IP>:5555
-adb install -r DoorAlertTV-1.2.1-debug.apk
-
-# 授予悬浮窗权限（部分国产电视系统需要同时执行 appops）
-adb shell pm grant com.dooralert.tv android.permission.SYSTEM_ALERT_WINDOW
-adb shell cmd appops set com.dooralert.tv SYSTEM_ALERT_WINDOW allow
-# 授予通知权限并加入电池优化白名单
-adb shell pm grant com.dooralert.tv android.permission.POST_NOTIFICATIONS
-adb shell dumpsys deviceidle whitelist +com.dooralert.tv
-# 后台启动常驻监听服务（不弹主界面、不抢焦点）
-adb shell am broadcast -a com.dooralert.tv.KEEP_ALIVE -n com.dooralert.tv/.BootReceiver
+adb install -r DoorAlertTV-1.2.4-debug.apk
 ```
 
-也可以把 APK 放在 `adb-deploy.bat` / `adb-deploy.sh` 同目录下直接运行脚本（或执行 `adb-deploy.bat 路径/xxx.apk`），脚本会自动完成授权、电池白名单和后台拉起。
+3. **运行一次部署脚本**（推荐，等价于下方全部授权命令）：
 
-> 提示：部分电视系统（如海信）在覆盖安装后可能把悬浮窗 appops 重置为 `ignore`，重装后如无法弹窗，请重新执行上面的 `appops set ... allow` 命令。
+```bash
+./adb-deploy.sh      # Windows 双击 adb-deploy.bat
+```
+
+脚本是幂等的，会完成：短暂打开主界面触发自启组件解禁、追加无障碍弹窗通道、后台白名单、悬浮窗授权与验证。若想手动执行，等价命令为：
+
+```bash
+PKG=com.dooralert.tv
+COMP=com.dooralert.tv/com.dooralert.tv.OverlayAccessibilityService
+adb shell am start -n $PKG/.MainActivity; sleep 3; adb shell input keyevent 4
+cur=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
+[ "$cur" = "null" ] && cur=""
+adb shell settings put secure enabled_accessibility_services "$cur:$COMP"
+adb shell settings put secure accessibility_enabled 1
+adb shell dumpsys deviceidle whitelist +$PKG
+adb shell cmd appops set $PKG RUN_IN_BACKGROUND allow
+adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow
+adb shell pm grant $PKG android.permission.SYSTEM_ALERT_WINDOW
+adb shell cmd appops set $PKG SYSTEM_ALERT_WINDOW allow
+```
+
+> 注意：`SYSTEM_ALERT_WINDOW allow` 在 VIDAA 上**每次开机都会被重置**，只对当前会话有效；真正持久的是无障碍通道。切勿执行 `am force-stop`（会取消持久化守护任务与闹钟）。
 
 ### 首次使用
 
@@ -160,18 +172,27 @@ adb shell run-as com.dooralert.tv tail -n 50 files/go2rtc.log
 
 ## 开机自启与厂商限制（重要）
 
-部分国产电视（已在海信 VIDAA Android 11 实测）会**拦截第三方应用的静态开机广播**，而且设备重启后 `AlarmManager` 闹钟会被系统全部清空。若只依赖 `BOOT_COMPLETED` + 闹钟，就会出现「广播没送到 + 闹钟已丢」导致开机后服务永远起不来。为此 App 采用多重自启通道：
+在**海信 VIDAA（Android 11）** 上实测，系统对第三方应用有三层开机管控，普通做法（只监听 `BOOT_COMPLETED` + 闹钟）必然失效：
 
-1. `BOOT_COMPLETED` / `LOCKED_BOOT_COMPLETED` / `HISENSE_BOOT_COMPLETED`（海信厂商广播）/ `USER_PRESENT` / `MY_PACKAGE_REPLACED` 静态广播；
-2. **持久化 JobScheduler 守护任务**（`setPersisted(true)`，每 15 分钟自检）：开机后由系统从 `jobs.xml` 自行恢复调度并直接启动 `BootWatchdogJob`，不经过广播分发，因此不受广播自启管控影响；任务执行时会拉起监听服务并重新注册闹钟，形成自愈闭环；
-3. 前台服务 `START_STICKY` 与每 60 秒唤醒闹钟。
+| 厂商行为 | 后果 |
+| --- | --- |
+| 开机把第三方静态广播接收器写进 `disabledComponents` | 开机广播收不到；`pm enable` 还会被 PMS 拒绝（`Shell cannot change component state`） |
+| 开机把 `SYSTEM_ALERT_WINDOW` appops 重置为 `ignore` | 悬浮窗弹不出来，**即便在系统设置里手动开过，重启后照样被重置** |
+| 开机清空 `AlarmManager` 闹钟 | 靠闹钟保活的链路全断 |
+
+v1.2.4 起的多重自愈通道：
+
+1. **自我解禁**：应用每次获得运行机会（打开主界面、覆盖安装、守护任务）都会用 `setComponentEnabledSetting` 把自己被禁用的 `BootReceiver` / `AdbTestReceiver` 重新启用 —— 厂商只拦 shell，拦不住应用改自己的组件。
+2. **持久化 JobScheduler 守护任务**（`setPersisted(true)`，15 分钟自检）：开机由系统从 `jobs.xml` 恢复，直接启动 `BootWatchdogJob`，不经广播分发；执行时拉起监听服务、重注册闹钟并再次自我解禁。
+3. **无障碍覆盖窗口通道**：部署脚本把 `OverlayAccessibilityService` 追加进 `enabled_accessibility_services`（secure setting，重启不丢）。系统允许已启用的无障碍服务添加 `TYPE_ACCESSIBILITY_OVERLAY` 窗口、**不检查 `SYSTEM_ALERT_WINDOW`**，因此厂商把悬浮窗权限重置成 `ignore` 后弹窗依然正常。该服务不读屏幕内容、不监听按键、不联网。
+4. 前台服务 `START_STICKY` + 60 秒唤醒闹钟 + `RUN_IN_BACKGROUND` / `RUN_ANY_IN_BACKGROUND` 白名单。
 
 **部署与使用注意：**
 
-- 安装后**打开一次应用**（或运行 `adb-deploy.bat` / `.sh`，脚本会自动短暂打开主界面再退回桌面），守护任务才会完成注册；注册一次后重启由系统自动恢复。
-- **不要用 `am force-stop` 或电视的「一键加速 / 清理内存」强杀本应用**：`force-stop` 会取消持久化任务与全部闹钟，使自启链路失效。误杀后重新打开一次应用即可恢复。
-- 覆盖安装后部分电视会把悬浮窗 appops 重置为 `ignore`，导致弹窗回退成全屏 Activity；请在安装与首次启动**之后**执行 `adb shell cmd appops set com.dooralert.tv SYSTEM_ALERT_WINDOW allow`（旧写法 `appops set` 在部分系统上不落盘）。
-- 排查命令：`adb logcat -d -s DoorAlert` 看自启日志（收到广播会打印「收到自启/保活广播」），`adb shell dumpsys jobscheduler | grep -A 8 BootWatchdogJob` 确认任务带 `PERSISTED`，`adb shell appops get com.dooralert.tv SYSTEM_ALERT_WINDOW` 看悬浮窗授权。
+- **只需跑一次 `adb-deploy.bat` / `.sh`**：安装 APK → 短暂打开主界面（触发自我解禁）→ 追加无障碍服务 → 后台白名单与授权。之后断电冷开机也无需电脑、无需手动打开应用。
+- 脚本是幂等的，追加时保留电视上已有的其他无障碍服务（不会覆盖用户桌面）。
+- **不要用 `am force-stop` 或电视的「一键加速 / 清理内存」强杀本应用**：会取消持久化任务与全部闹钟。误杀后重新跑一次脚本即可恢复。
+- 排查命令：`adb logcat -d -s DoorAlert`（正常开机应看到「收到自启/保活广播」「已解除厂商自启管控」「监听服务已启动」，弹窗成功会打印「无障碍通道」）；`adb shell dumpsys jobscheduler | grep -A 8 BootWatchdogJob` 确认 `PERSISTED`；`adb shell settings get secure enabled_accessibility_services` 确认无障碍通道；`adb shell cmd appops get com.dooralert.tv` 查看各项授权。
 
 ## 隐私说明
 

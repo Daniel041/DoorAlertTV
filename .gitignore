@@ -11,3 +11,4 @@ captures/
 *.apk
 !app/src/main/jniLibs/**/libgo2rtc.so
 .DS_Store
+*.miora

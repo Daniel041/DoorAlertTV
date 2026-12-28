@@ -23,6 +23,7 @@ class BootReceiver : BroadcastReceiver() {
         if (action !in HANDLED_ACTIONS) return
         if (!SettingsStore(context).load().serviceEnabled) return
         AlertLog.add("INFO", "收到自启/保活广播：$action")
+        SelfStartGuard.repair(context)
         BootWatchdogJob.ensure(context)
         runCatching {
             DoorAlertService.start(context)

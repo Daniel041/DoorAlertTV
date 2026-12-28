@@ -58,15 +58,17 @@ object DoorAlertOverlay {
     private var disposed = false
     private var lastVideoRatio = 0f
 
-    fun canDraw(context: Context): Boolean =
-        Settings.canDrawOverlays(context.applicationContext)
+    fun canDraw(context: Context): Boolean {
+        val app = context.applicationContext
+        return Settings.canDrawOverlays(app) || OverlayAccessibilityService.isEnabled(app)
+    }
 
     fun isShowing(): Boolean = root != null
 
     fun show(context: Context, payload: AlertPayload): Boolean {
         val app = context.applicationContext
         if (!canDraw(app)) {
-            AlertLog.add("WARN", "缺少悬浮窗权限，无法在系统层弹出；请执行 adb 授权命令")
+            AlertLog.add("WARN", "缺少悬浮窗权限且无障碍通道未启用；请执行 adb 授权命令")
             return false
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -84,7 +86,10 @@ object DoorAlertOverlay {
     @SuppressLint("InflateParams")
     private fun showOnMain(app: Context, payload: AlertPayload): Boolean {
         dismissOnMain()
-        val manager = wm ?: (app.getSystemService(Context.WINDOW_SERVICE) as WindowManager).also { wm = it }
+        val useA11y = OverlayAccessibilityService.isEnabled(app)
+        val manager = (if (useA11y) OverlayAccessibilityService.windowManager() else null)
+            ?: (app.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+        wm = manager
         val metrics = app.resources.displayMetrics
         val compact = payload.popupSize == AppSettings.POPUP_COMPACT
         val preloadedBmp = if (!payload.demo && !payload.thumbnailFile.isNullOrBlank())
@@ -203,21 +208,42 @@ object DoorAlertOverlay {
             y = geo.y
         }
 
-        return try {
-            manager.addView(view, lp)
-            root = view
-            view.startAnimation(AnimationUtils.loadAnimation(app, R.anim.overlay_in))
-            if (payload.demo || payload.streamUrl.isNullOrBlank()) {
-                timerStarted = true
-                startCountdown(seconds, countdown)
+        // 优先用无障碍覆盖窗口（厂商开机重置 SYSTEM_ALERT_WINDOW 时仍可用），
+        // 若系统不认则回退到常规覆盖窗口。
+        val types = if (useA11y) intArrayOf(
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        ) else intArrayOf(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        var added = false
+        var lastError = ""
+        for (t in types) {
+            lp.type = t
+            try {
+                manager.addView(view, lp)
+                added = true
+                break
+            } catch (ex: Exception) {
+                lastError = ex.message ?: ex.javaClass.simpleName
+                AlertLog.add("WARN", "覆盖窗口类型 $t 添加失败：$lastError")
+                runCatching { manager.removeViewImmediate(view) }
             }
-            AlertLog.add("INFO", "左上角悬浮卡片已弹出（${geo.cardWidthPx}px 宽，实时画面起算 ${seconds}s）")
-            true
-        } catch (ex: Exception) {
-            releasePlayer()
-            AlertLog.add("WARN", "悬浮窗添加失败：${ex.message ?: ex.javaClass.simpleName}")
-            false
         }
+        if (!added) {
+            releasePlayer()
+            AlertLog.add("WARN", "悬浮窗添加失败：$lastError")
+            return false
+        }
+        root = view
+        view.startAnimation(AnimationUtils.loadAnimation(app, R.anim.overlay_in))
+        if (payload.demo || payload.streamUrl.isNullOrBlank()) {
+            timerStarted = true
+            startCountdown(seconds, countdown)
+        }
+        AlertLog.add(
+            "INFO",
+            "左上角悬浮卡片已弹出（${geo.cardWidthPx}px 宽，${if (useA11y) "无障碍通道" else "悬浮窗通道"}，实时画面起算 ${seconds}s）"
+        )
+        return true
     }
 
     private fun applyRatio(hostView: View, videoArea: FrameLayout, compact: Boolean, ratio: Float) {

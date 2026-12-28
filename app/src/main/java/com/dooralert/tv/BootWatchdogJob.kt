@@ -24,6 +24,7 @@ class BootWatchdogJob : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         runCatching {
+            SelfStartGuard.repair(this)
             if (SettingsStore(this).load().serviceEnabled) {
                 DoorAlertService.start(this)
             }

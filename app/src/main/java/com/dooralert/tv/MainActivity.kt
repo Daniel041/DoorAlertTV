@@ -70,7 +70,8 @@ class MainActivity : Activity() {
         findViews()
         buildTypeChecks()
         loadUi(store.load())
-        // 只要手动打开过一次应用，就注册持久化守护任务，之后开机由系统自动恢复
+        // 只要手动打开过一次应用，就解除厂商对自启组件的封锁并注册持久化守护任务
+        SelfStartGuard.repair(this)
         BootWatchdogJob.ensure(this)
 
         findViewById<Button>(R.id.btnSave).setOnClickListener { saveUi() }
@@ -258,11 +259,11 @@ class MainActivity : Activity() {
         }
         val stream = if (s.go2rtcBaseUrl.isNotBlank()) s.resolveStreamUrl("{did}") else "未配置"
         val overlay = if (DoorAlertOverlay.canDraw(this)) "已授予 ✓" else "未授予"
-        statusText.text = "数据源：$mode  |  账号：$login  |  监听：${if (serviceRunning) "运行中" else "已停止"}  |  悬浮窗：$overlay\n" +
+        statusText.text = "数据源：$mode  |  账号：$login  |  监听：${if (serviceRunning) "运行中" else "已停止"}  |  弹窗通道：$overlay\n" +
             "轮询 ${s.pollSeconds}s / 回看 ${s.lookbackSeconds}s / 弹窗 ${s.dismissSeconds}s / 冷却 ${s.cooldownSeconds}s · 左上角卡片\n" +
             "画面源：$stream"
         btnOverlayPermission.text = if (DoorAlertOverlay.canDraw(this))
-            "权限：已授予 ✓" else "悬浮窗授权（未授予）"
+            "弹窗通道：已就绪 ✓" else "弹窗授权（未就绪）"
     }
 
     private fun checkOverlayPermission() {
