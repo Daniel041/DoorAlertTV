@@ -2,7 +2,7 @@
 setlocal
 set PKG=com.dooralert.tv
 set APK=%~1
-if "%APK%"=="" set APK=%~dp0DoorAlertTV-1.2.1-debug.apk
+if "%APK%"=="" set APK=%~dp0DoorAlertTV-1.2.2-debug.apk
 if not exist "%APK%" if exist "%~dp0app\build\outputs\apk\debug\app-debug.apk" set APK=%~dp0app\build\outputs\apk\debug\app-debug.apk
 set ADB=adb
 if exist "%~dp0adb.exe" set ADB="%~dp0adb.exe"
@@ -29,13 +29,17 @@ echo [3/6] Granting overlay + notification permissions...
 echo [4/6] Disabling battery optimization...
 %ADB% shell dumpsys deviceidle whitelist +%PKG%
 
-echo [5/6] Starting persistent watch service...
-%ADB% shell am force-stop %PKG%
+echo [5/6] Registering persistent boot watchdog (opens UI briefly, then back)...
+REM Do NOT force-stop here: it cancels the persisted JobScheduler job and all alarms.
+%ADB% shell am start -n %PKG%/.MainActivity
+%ADB% shell sleep 3
+%ADB% shell input keyevent 4
 %ADB% shell am broadcast -a com.dooralert.tv.KEEP_ALIVE -n %PKG%/.BootReceiver
 
 echo [6/6] Verifying...
 %ADB% shell dumpsys package %PKG% | findstr /i "SYSTEM_ALERT_WINDOW"
 %ADB% shell dumpsys activity services %PKG% | findstr /i "DoorAlertService"
+%ADB% shell dumpsys jobscheduler | findstr /i "BootWatchdogJob"
 
 echo.
 echo DONE. The app auto-starts after TV reboot; no manual launch needed.

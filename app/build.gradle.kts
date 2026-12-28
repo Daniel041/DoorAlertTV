@@ -11,8 +11,8 @@ android {
         applicationId = "com.dooralert.tv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.2.1"
+        versionCode = 9
+        versionName = "1.2.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "armeabi-v7a" }
     }

@@ -69,7 +69,7 @@
 - **本机实时流**：App 内嵌官方 go2rtc v1.11.0（ARM32）二进制，直接通过小米 P2P（CS2）通道拉取门锁 HEVC 实时视频，ExoPlayer（Media3）硬解播放。
 - **秒弹不卡顿**：弹窗先用本地缓存封面立即弹出（不等云端图片下载），右上角显示「连接中」；首帧渲染后显示绿色「● 实时」徽标，并**从这一刻起开始倒计时**（默认 40 秒，可在设置中修改，范围 3–300 秒）。
 - **失败兜底**：拉流失败或超时时自动回退到云端抓拍封面图（支持缩略图 302 跳转跟随与 RC4/AES 加密响应解密）。
-- **开机自启与保活**：`BOOT_COMPLETED` / 覆盖安装广播自启、前台服务 `START_STICKY`、每 60 秒一次唤醒闹钟保活，并引导加入电池优化白名单。
+- **开机自启与保活**：`BOOT_COMPLETED` / `HISENSE_BOOT_COMPLETED` / 覆盖安装广播自启、前台服务 `START_STICKY`、每 60 秒一次唤醒闹钟保活，外加**持久化 JobScheduler 守护任务**（开机由系统自行恢复，不依赖开机广播），并引导加入电池优化白名单。
 - **事件类型可自选**：有人、画面变化、门铃、人脸、访客、包裹、逗留、区域入侵、报警等告警事件可在设置页勾选，只弹你关心的。
 - **米家扫码登录**：手机米家 App 扫码即可登录，支持 `passToken` 静默续期；设备列表里可自选要监听的设备与事件类型（默认只选门锁）。
 
@@ -139,11 +139,14 @@ adb shell am broadcast -a com.dooralert.tv.KEEP_ALIVE -n com.dooralert.tv/.BootR
 ## 常用调试命令
 
 ```bash
-# 远程触发一次实时画面测试弹窗
+# 远程触发一次实时画面测试弹窗（部分电视系统会拦截该静态广播，不出弹窗时请用 App 内「测试实时画面」按钮）
 adb shell am broadcast -a com.dooralert.tv.TEST_ALERT -n com.dooralert.tv/.AdbTestReceiver --ez liveStream true
 
 # 查看应用事件与弹窗日志
 adb logcat -d -s DoorAlert
+
+# 确认持久化自启守护任务已注册（应出现 PERSISTED 与 BootWatchdogJob）
+adb shell dumpsys jobscheduler | grep -A 8 BootWatchdogJob
 
 # 查看内置 go2rtc 引擎日志（debug 包可用 run-as）
 adb shell run-as com.dooralert.tv tail -n 50 files/go2rtc.log
@@ -154,6 +157,21 @@ adb shell run-as com.dooralert.tv tail -n 50 files/go2rtc.log
 - **电池门锁深睡机制**：门锁为省电会深度休眠。按门铃、逗留等事件触发后，门锁会进入一段约 3 分钟的实时画面可拉取窗口（对应属性 `live-video-valid-time`），此时出实时流最稳定；长时间无任何门锁活动后远程主动测试，可能遇到唤醒超时或只能看到封面，属于硬件省电策略限制。
 - 弹窗不会主动点亮已关闭的电视屏幕。
 - 默认设置：轮询 5 秒、冷却 10 秒、实时画面出图后停留 40 秒（均可在主界面修改并立即生效）。
+
+## 开机自启与厂商限制（重要）
+
+部分国产电视（已在海信 VIDAA Android 11 实测）会**拦截第三方应用的静态开机广播**，而且设备重启后 `AlarmManager` 闹钟会被系统全部清空。若只依赖 `BOOT_COMPLETED` + 闹钟，就会出现「广播没送到 + 闹钟已丢」导致开机后服务永远起不来。为此 App 采用多重自启通道：
+
+1. `BOOT_COMPLETED` / `LOCKED_BOOT_COMPLETED` / `HISENSE_BOOT_COMPLETED`（海信厂商广播）/ `USER_PRESENT` / `MY_PACKAGE_REPLACED` 静态广播；
+2. **持久化 JobScheduler 守护任务**（`setPersisted(true)`，每 15 分钟自检）：开机后由系统从 `jobs.xml` 自行恢复调度并直接启动 `BootWatchdogJob`，不经过广播分发，因此不受广播自启管控影响；任务执行时会拉起监听服务并重新注册闹钟，形成自愈闭环；
+3. 前台服务 `START_STICKY` 与每 60 秒唤醒闹钟。
+
+**部署与使用注意：**
+
+- 安装后**打开一次应用**（或运行 `adb-deploy.bat` / `.sh`，脚本会自动短暂打开主界面再退回桌面），守护任务才会完成注册；注册一次后重启由系统自动恢复。
+- **不要用 `am force-stop` 或电视的「一键加速 / 清理内存」强杀本应用**：`force-stop` 会取消持久化任务与全部闹钟，使自启链路失效。误杀后重新打开一次应用即可恢复。
+- 覆盖安装后部分电视会把悬浮窗 appops 重置为 `ignore`，导致弹窗回退成全屏 Activity；请在安装与首次启动**之后**执行 `adb shell cmd appops set com.dooralert.tv SYSTEM_ALERT_WINDOW allow`（旧写法 `appops set` 在部分系统上不落盘）。
+- 排查命令：`adb logcat -d -s DoorAlert` 看自启日志（收到广播会打印「收到自启/保活广播」），`adb shell dumpsys jobscheduler | grep -A 8 BootWatchdogJob` 确认任务带 `PERSISTED`，`adb shell appops get com.dooralert.tv SYSTEM_ALERT_WINDOW` 看悬浮窗授权。
 
 ## 隐私说明
 

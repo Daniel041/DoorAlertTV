@@ -71,6 +71,7 @@ class DoorAlertService : Service() {
             acquire()
         }
         scheduleKeepAlive()
+        BootWatchdogJob.ensure(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

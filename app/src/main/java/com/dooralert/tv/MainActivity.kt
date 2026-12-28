@@ -70,6 +70,8 @@ class MainActivity : Activity() {
         findViews()
         buildTypeChecks()
         loadUi(store.load())
+        // 只要手动打开过一次应用，就注册持久化守护任务，之后开机由系统自动恢复
+        BootWatchdogJob.ensure(this)
 
         findViewById<Button>(R.id.btnSave).setOnClickListener { saveUi() }
         findViewById<Button>(R.id.btnDemo).apply {

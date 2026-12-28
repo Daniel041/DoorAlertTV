@@ -57,6 +57,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- 持久化守护任务：开机后由系统自行恢复调度，不依赖开机广播 -->
+        <service
+            android:name=".BootWatchdogJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- adb 测试入口：am broadcast -n com.dooralert.tv/.AdbTestReceiver -a com.dooralert.tv.TEST_ALERT -->
         <receiver
             android:name=".AdbTestReceiver"
@@ -75,6 +81,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.HISENSE_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="com.dooralert.tv.KEEP_ALIVE" />
